@@ -39,6 +39,7 @@ func main() {
 			curl -fLO "${BASE}/${FILE}.sha256"
 			sha256sum -c "${FILE}.sha256"
 			sudo tar --numeric-owner -xzf "$FILE" -C rootfs/
+			sudo cp -L /etc/resolv.conf rootfs/etc/resolv.conf
 			ls rootfs/
 
 			# Generate OCI config
@@ -63,14 +64,11 @@ func main() {
 			sudo runc run mauve
         `
 		runShell(cmd)
-		fmt.Println("Container running!")
 	case "delete":
 		cmd := `
 			set -e
 
 			sudo rm -rf .mauve
-			sudo runc delete mauve
-			
 		`
 		runShell(cmd)
 		fmt.Println("Container deleted!")
