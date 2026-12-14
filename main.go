@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"fmt"
 	"os"
 	"os/exec"
@@ -59,24 +60,33 @@ func main() {
 				config.json > config.tmp.json && mv config.tmp.json config.json
 			rm -rf *backup* alpine*
         `
-		runShell(cmd)
+		if err := runShell(cmd); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 		fmt.Println("Container created!")
 	case "run":
+		str := rand.Text()
 		cmd := `
             set -e
 
 			cd .mauve
 			# Run container
-			sudo runc run mauve
-        `
-		runShell(cmd)
+			sudo runc run ` + str
+		if err := runShell(cmd); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	case "delete":
 		cmd := `
 			set -e
 
 			sudo rm -rf .mauve
 		`
-		runShell(cmd)
+		if err := runShell(cmd); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 		fmt.Println("Container deleted!")
 	default:
 		fmt.Println("Unknown command:", os.Args[1])
