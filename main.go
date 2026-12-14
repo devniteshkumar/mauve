@@ -1,19 +1,28 @@
 package main
 
 import (
-    "fmt"
-    "os"
-    "os/exec"
+	"fmt"
+	"os"
+	"os/exec"
 )
 
-func main() {
-    if len(os.Args) < 2 {
-        fmt.Println("Usage: mauve <command>")
-        os.Exit(1)
-    }
+func runShell(script string) error {
+	cmd := exec.Command("bash", "-c", script)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
 
-    if os.Args[1] == "init" {
-        cmd := exec.Command("bash", "-c", `
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Println("Usage: mauve <command>")
+		os.Exit(1)
+	}
+
+	switch os.Args[1] {
+	case "init":
+		cmd := `
             set -e
 
 			mkdir -p .mauve/rootfs
@@ -42,37 +51,31 @@ func main() {
 			cp -n config.json config.backup.json
 			jq 'del(.linux.namespaces[] | select(.type == "network"))' \
 				config.json > config.tmp.json && mv config.tmp.json config.json
-        `)
-
-        cmd.Stdin = os.Stdin
-        cmd.Stdout = os.Stdout
-        cmd.Stderr = os.Stderr
-
-        if err := cmd.Run(); err != nil {
-            fmt.Println("Error:", err)
-            os.Exit(1)
-        }
-
+        `
+		runShell(cmd)
 		fmt.Println("Container created!")
-    } else if os.Args[1] == "run" {
-		cmd := exec.Command("bash", "-c", `
+	case "run":
+		cmd := `
             set -e
 
 			cd .mauve
 			# Run container
 			sudo runc run mauve
-        `)
+        `
+		runShell(cmd)
+		fmt.Println("Container running!")
+	case "delete":
+		cmd := `
+			set -e
 
-        cmd.Stdin = os.Stdin
-        cmd.Stdout = os.Stdout
-        cmd.Stderr = os.Stderr
-
-        if err := cmd.Run(); err != nil {
-            fmt.Println("Error:", err)
-            os.Exit(1)
-        }
-	} else {
-        fmt.Println("Unknown command:", os.Args[1])
-        os.Exit(1)
-    }
+			sudo rm -rf .mauve
+			sudo runc delete mauve
+			
+		`
+		runShell(cmd)
+		fmt.Println("Container deleted!")
+	default:
+		fmt.Println("Unknown command:", os.Args[1])
+		os.Exit(1)
+	}
 }
