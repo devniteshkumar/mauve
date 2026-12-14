@@ -22,6 +22,12 @@ func main() {
 
 	switch os.Args[1] {
 	case "init":
+
+		if info, err := os.Stat(".mauve"); err == nil && info.IsDir() {
+			fmt.Println("mauve already exists")
+			os.Exit(1)
+		}
+
 		cmd := `
             set -e
 
