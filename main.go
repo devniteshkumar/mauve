@@ -46,7 +46,6 @@ func main() {
 			sha256sum -c "${FILE}.sha256"
 			sudo tar --numeric-owner -xzf "$FILE" -C rootfs/
 			sudo cp -L /etc/resolv.conf rootfs/etc/resolv.conf
-			ls rootfs/
 
 			# Generate OCI config
 			runc spec
@@ -58,6 +57,7 @@ func main() {
 			cp -n config.json config.backup.json
 			jq 'del(.linux.namespaces[] | select(.type == "network"))' \
 				config.json > config.tmp.json && mv config.tmp.json config.json
+			rm -rf *backup* alpine*
         `
 		runShell(cmd)
 		fmt.Println("Container created!")
