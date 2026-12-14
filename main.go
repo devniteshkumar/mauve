@@ -15,18 +15,35 @@ func runShell(script string) error {
 	return cmd.Run()
 }
 
-func main() {
-	if len(os.Args) < 2 {
-		fmt.Println("Usage: mauve <command>")
-		os.Exit(1)
+func processExitCode(err error) int {
+	if err == nil {
+		return 0
 	}
 
-	switch os.Args[1] {
+	if exitErr, ok := err.(*exec.ExitError); ok {
+		if code := exitErr.ExitCode(); code >= 0 {
+			return code
+		}
+	}
+
+	return 1
+}
+
+func run(args []string) int {
+	if len(args) < 2 {
+		fmt.Println("Usage: mauve <command>")
+		return 1
+	}
+
+	switch args[1] {
 	case "init":
 
 		if info, err := os.Stat(".mauve"); err == nil && info.IsDir() {
 			fmt.Println("mauve already exists")
-			os.Exit(1)
+			return 1
+		} else if err != nil && !os.IsNotExist(err) {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
 		}
 
 		cmd := `
@@ -62,7 +79,7 @@ func main() {
         `
 		if err := runShell(cmd); err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+			return processExitCode(err)
 		}
 		fmt.Println("Container created!")
 	case "run":
@@ -75,7 +92,7 @@ func main() {
 			sudo runc run ` + str
 		if err := runShell(cmd); err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+			return processExitCode(err)
 		}
 	case "delete":
 		cmd := `
@@ -85,11 +102,17 @@ func main() {
 		`
 		if err := runShell(cmd); err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+			return processExitCode(err)
 		}
 		fmt.Println("Container deleted!")
 	default:
-		fmt.Println("Unknown command:", os.Args[1])
-		os.Exit(1)
+		fmt.Println("Unknown command:", args[1])
+		return 1
 	}
+
+	return 0
+}
+
+func main() {
+	os.Exit(run(os.Args))
 }
