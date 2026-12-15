@@ -69,6 +69,7 @@ func run(args []string) int {
 			runc spec
 			jq '.root.readonly = false |
 				.process.args = ["/bin/sh"] |
+				.process.env += ["PS1=(mauve) \\W # "] |
 				.process.terminal = true' \
 				config.json > config.tmp.json && mv config.tmp.json config.json
 
