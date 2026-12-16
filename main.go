@@ -7,11 +7,15 @@ import (
 	"os/exec"
 )
 
-func runShell(script string) error {
-	cmd := exec.Command("bash", "-c", script)
+func runShell(script string, args ...string) error {
+	cmd := exec.Command(
+		"bash", append([]string{"-c", script, "--"}, args...)...,
+	)
+
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
+
 	return cmd.Run()
 }
 
@@ -85,13 +89,38 @@ func run(args []string) int {
 		fmt.Println("Container created!")
 	case "run":
 		str := rand.Text()
-		cmd := `
-            set -e
 
-			cd .mauve
-			# Run container
-			sudo runc run ` + str
-		if err := runShell(cmd); err != nil {
+		var cmd string
+		command := ""
+
+		if len(args) < 3 {
+			cmd = `
+            set -e
+            cd .mauve
+            sudo runc run "$2"
+        `
+		} else {
+			command = args[2]
+
+			cmd = `
+            set -e
+            cd .mauve
+
+            bundle=$(mktemp -d .run.XXXXXXXX)
+            trap 'rm -rf -- "$bundle"' EXIT
+
+            jq --arg command "$1" \
+               --arg rootfs "$(pwd -P)/rootfs" '
+                .process.args = ["/bin/sh", "-c", $command] |
+                .process.terminal = false |
+                .root.path = $rootfs
+            ' config.json > "$bundle/config.json"
+
+            sudo runc run --bundle "$bundle" "$2"
+        `
+		}
+
+		if err := runShell(cmd, command, str); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return processExitCode(err)
 		}
