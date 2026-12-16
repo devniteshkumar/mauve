@@ -181,6 +181,10 @@ func run(args []string) int {
            --arg prompt 'PS1=\[\e[38;5;183m\](mauve)\[\e[0m\] \[\e[36m\]\w\[\e[0m\] ❯ ' '
             .process.cwd = $cwd |
             .root.path = $rootfs |
+			.linux.maskedPaths = (
+				((.linux.maskedPaths // []) + ["/workspace/.mauve"])
+				| unique
+			) |
 
             if $mode == "command" then
                 .process.args = ["/bin/sh", "-c", $command] |
