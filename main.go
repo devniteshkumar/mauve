@@ -5,7 +5,33 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 )
+
+func findMauveDir(startDir string) (string, error) {
+	dir, err := filepath.Abs(startDir)
+	if err != nil {
+		return "", err
+	}
+	for {
+		mauveDir := filepath.Join(dir, ".mauve")
+		info, err := os.Stat(mauveDir)
+		if err == nil {
+			if info.IsDir() {
+				return mauveDir, nil
+			}
+		} else if !os.IsNotExist(err) {
+			return "", err
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", fmt.Errorf(
+				"no .mauve directory found in current or parent directories",
+			)
+		}
+		dir = parent
+	}
+}
 
 func runShell(script string, args ...string) error {
 	cmd := exec.Command(
@@ -98,6 +124,12 @@ func run(args []string) int {
 		}
 		fmt.Println("Container created!")
 	case "run":
+		mauveDir, err := findMauveDir(".")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+
 		str := rand.Text()
 
 		var cmd string
@@ -106,7 +138,7 @@ func run(args []string) int {
 		if len(args) < 3 {
 			cmd = `
             set -e
-            cd .mauve
+            cd "$3"
             sudo runc run "$2"
         `
 		} else {
@@ -114,7 +146,7 @@ func run(args []string) int {
 
 			cmd = `
             set -e
-            cd .mauve
+            cd "$3"
 
             bundle=$(mktemp -d .run.XXXXXXXX)
             trap 'rm -rf -- "$bundle"' EXIT
@@ -130,7 +162,7 @@ func run(args []string) int {
         `
 		}
 
-		if err := runShell(cmd, command, str); err != nil {
+		if err := runShell(cmd, command, str, mauveDir); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return processExitCode(err)
 		}
