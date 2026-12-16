@@ -33,6 +33,17 @@ func findMauveDir(startDir string) (string, error) {
 	}
 }
 
+func getContainerCwd(mauveDir, cwd string) (string, error) {
+	projectDir := filepath.Dir(mauveDir)
+
+	rel, err := filepath.Rel(projectDir, cwd)
+	if err != nil {
+		return "", err
+	}
+
+	return filepath.Join("/workspace", rel), nil
+}
+
 func runShell(script string, args ...string) error {
 	cmd := exec.Command(
 		"bash", append([]string{"-c", script, "--"}, args...)...,
@@ -109,7 +120,6 @@ func run(args []string) int {
 
 			jq '.root.readonly = false |
 				.process.args = ["/bin/sh"] |
-				.process.env += ["PS1=(mauve) \\W # "] |
 				.process.cwd = "/workspace" |
 				.process.terminal = true' \
 				config.json > config.tmp.json && mv config.tmp.json config.json
@@ -124,45 +134,72 @@ func run(args []string) int {
 		}
 		fmt.Println("Container created!")
 	case "run":
-		mauveDir, err := findMauveDir(".")
+		cwd, err := os.Getwd()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+
+		cwd, err = filepath.EvalSymlinks(cwd)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+
+		mauveDir, err := findMauveDir(cwd)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+
+		containerCwd, err := getContainerCwd(mauveDir, cwd)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 
 		str := rand.Text()
-
-		var cmd string
 		command := ""
+		mode := "interactive"
 
-		if len(args) < 3 {
-			cmd = `
-            set -e
-            cd "$3"
-            sudo runc run "$2"
-        `
-		} else {
+		if len(args) >= 3 {
 			command = args[2]
-
-			cmd = `
-            set -e
-            cd "$3"
-
-            bundle=$(mktemp -d .run.XXXXXXXX)
-            trap 'rm -rf -- "$bundle"' EXIT
-
-            jq --arg command "$1" \
-               --arg rootfs "$(pwd -P)/rootfs" '
-                .process.args = ["/bin/sh", "-c", $command] |
-                .process.terminal = false |
-                .root.path = $rootfs
-            ' config.json > "$bundle/config.json"
-
-            sudo runc run --bundle "$bundle" "$2"
-        `
+			mode = "command"
 		}
 
-		if err := runShell(cmd, command, str, mauveDir); err != nil {
+		cmd := `
+        set -e
+        cd "$3"
+
+        bundle=$(mktemp -d .run.XXXXXXXX)
+        trap 'rm -rf -- "$bundle"' EXIT
+
+        jq --arg command "$1" \
+           --arg rootfs "$(pwd -P)/rootfs" \
+           --arg cwd "$4" \
+           --arg mode "$5" \
+           --arg prompt 'PS1=\[\e[38;5;183m\](mauve)\[\e[0m\] \[\e[36m\]\w\[\e[0m\] ❯ ' '
+            .process.cwd = $cwd |
+            .root.path = $rootfs |
+
+            if $mode == "command" then
+                .process.args = ["/bin/sh", "-c", $command] |
+                .process.terminal = false
+            else
+                .process.env = (
+                    (.process.env // []) |
+                    map(select(startswith("PS1=") | not)) 
+                    + [$prompt]
+                )
+            end
+        ' config.json > "$bundle/config.json"
+
+        sudo runc run --bundle "$bundle" "$2"
+    `
+
+		if err := runShell(
+			cmd, command, str, mauveDir, containerCwd, mode,
+		); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return processExitCode(err)
 		}
