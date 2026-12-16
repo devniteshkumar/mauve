@@ -53,6 +53,7 @@ func run(args []string) int {
 		cmd := `
             set -e
 
+			PROJECT_DIR="$(pwd -P)"
 			mkdir -p .mauve/rootfs
 			cd .mauve
 
@@ -71,16 +72,25 @@ func run(args []string) int {
 
 			# Generate OCI config
 			runc spec
+			jq --arg project "$PROJECT_DIR" '
+				.mounts += [{
+					"destination": "/workspace",
+					"type": "bind",
+					"source": $project,
+					"options": ["bind", "rw", "rprivate"]
+				}]
+			' config.json > config.tmp.json && mv config.tmp.json config.json
+
 			jq '.root.readonly = false |
 				.process.args = ["/bin/sh"] |
 				.process.env += ["PS1=(mauve) \\W # "] |
+				.process.cwd = "/workspace" |
 				.process.terminal = true' \
 				config.json > config.tmp.json && mv config.tmp.json config.json
 
-			cp -n config.json config.backup.json
 			jq 'del(.linux.namespaces[] | select(.type == "network"))' \
 				config.json > config.tmp.json && mv config.tmp.json config.json
-			rm -rf *backup* alpine*
+			rm -rf alpine*
         `
 		if err := runShell(cmd); err != nil {
 			fmt.Fprintln(os.Stderr, err)
