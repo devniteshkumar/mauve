@@ -211,12 +211,43 @@ func run(args []string) int {
 			return processExitCode(err)
 		}
 	case "delete":
-		cmd := `
-			set -e
+		cwd, err := os.Getwd()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 
-			sudo rm -rf .mauve
-		`
-		if err := runShell(cmd); err != nil {
+		cwd, err = filepath.EvalSymlinks(cwd)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+
+		mauveDir, err := findMauveDir(cwd)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+
+		info, err := os.Lstat(mauveDir)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+
+		if !info.IsDir() {
+			fmt.Fprintln(os.Stderr, "Invalid .mauve directory")
+			return 1
+		}
+
+		fmt.Printf("Deleting environment: %s\n", mauveDir)
+
+		cmd := `
+        set -e
+        sudo rm -rf -- "$1"
+    `
+
+		if err := runShell(cmd, mauveDir); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return processExitCode(err)
 		}
