@@ -91,7 +91,7 @@ func run(args []string) int {
             set -e
 
 			PROJECT_DIR="$(pwd -P)"
-			if [ -e .git ]; then
+			if [ -e .git ] && ! grep -qxF '.mauve/' .gitignore 2>/dev/null; then
 				printf '\n.mauve/\n' >> .gitignore
 			fi
 			mkdir -p .mauve/rootfs
